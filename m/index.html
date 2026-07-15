@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MS ZENOVA - Gestión de Inventario</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=17">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+    <div class="mesh-bg"></div>
+
+    <!-- ==================== LOGIN ==================== -->
+    <div class="login-screen" id="loginScreen">
+        <canvas id="particlesCanvas" class="particles-canvas"></canvas>
+        <div class="login-card">
+            <div class="login-logo"><img src="img/imagen2.jpeg" alt="MS ZENOVA" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><i class="fas fa-boxes-stacked" style="display:none;"></i></div>
+            <h1>MS ZENOVA</h1>
+            <p id="loginSubtitle">Sistema de Gestión de Inventario</p>
+
+            <div class="login-tabs">
+                <button type="button" class="login-tab active" id="tabLogin" onclick="showTab('login')">Iniciar Sesión</button>
+                <button type="button" class="login-tab" id="tabRegister" onclick="showTab('register')">Crear Cuenta</button>
+            </div>
+
+            <!-- LOGIN VIEW -->
+            <div id="loginView">
+                <form id="formLogin" onsubmit="doLogin(event)">
+                    <div class="form-group">
+                        <label><i class="fas fa-user"></i> Usuario</label>
+                        <input type="text" id="loginUser" required placeholder="Tu usuario">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-lock"></i> Contraseña</label>
+                        <input type="password" id="loginPass" required placeholder="Tu contraseña">
+                    </div>
+                    <button type="submit" class="btn btn-primary login-btn"><i class="fas fa-sign-in-alt"></i> Iniciar Sesión</button>
+                    <div id="loginError" class="login-error" style="display:none;"></div>
+                </form>
+            </div>
+
+            <!-- REGISTER VIEW -->
+            <div id="registerView" style="display:none;">
+                <form id="formRegistro" onsubmit="doRegister(event)">
+                    <div class="form-group">
+                        <label><i class="fas fa-id-card"></i> Nombre completo</label>
+                        <input type="text" id="regNombre" required placeholder="Tu nombre completo">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-user"></i> Usuario</label>
+                        <input type="text" id="regLogin" required placeholder="Elige un usuario">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-lock"></i> Contraseña</label>
+                        <input type="password" id="regPass" required placeholder="Elige una contraseña">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-envelope"></i> Email <span style="font-weight:400; color:var(--text-muted);">(opcional)</span></label>
+                        <input type="email" id="regEmail" placeholder="tu@email.com">
+                    </div>
+                    <button type="submit" class="btn btn-primary login-btn"><i class="fas fa-user-plus"></i> Crear Cuenta</button>
+                    <div id="regError" class="login-error" style="display:none;"></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+    var loginAttempts=parseInt(sessionStorage.getItem('mp_loginAttempts')||'0');
+    var loginLockoutUntil=parseInt(sessionStorage.getItem('mp_loginLockout')||'0');
+    function getUsers(){
+        var list;
+        try{ list=JSON.parse(localStorage.getItem('mp_usuarios'))||[]; }catch(e){ list=[]; }
+        var adminIdx=-1;
+        for(var i=0;i<list.length;i++){ if(list[i].login==='Moises1203'){ adminIdx=i; break; } }
+        if(adminIdx===-1){
+            list.unshift({id:'1',nombre:'Moises',login:'Moises1203',pass:'Moises241224',rol:'admin'});
+        } else {
+            if(list[adminIdx].pass!=='Moises241224'){ list[adminIdx].pass='Moises241224'; }
+            if(list[adminIdx].rol!=='admin'){ list[adminIdx].rol='admin'; }
+        }
+        setUsers(list);
+        return list;
+    }
+    function setUsers(u){ localStorage.setItem('mp_usuarios',JSON.stringify(u)); }
+    function showTab(t){
+        document.getElementById('loginView').style.display=t==='login'?'block':'none';
+        document.getElementById('registerView').style.display=t==='register'?'block':'none';
+        document.getElementById('tabLogin').className='login-tab'+(t==='login'?' active':'');
+        document.getElementById('tabRegister').className='login-tab'+(t==='register'?' active':'');
+        document.getElementById('loginError').style.display='none';
+        document.getElementById('regError').style.display='none';
+        document.getElementById('loginSubtitle').textContent=t==='login'?'Sistema de Gestión de Inventario':'Crea tu cuenta nueva';
+    }
+    function doLogin(e){
+        e.preventDefault();
+        if(loginLockoutUntil>Date.now()){
+            var secs=Math.ceil((loginLockoutUntil-Date.now())/1000);
+            var el=document.getElementById('loginError');
+            el.textContent='Demasiados intentos. Espera '+secs+' segundos.';
+            el.style.display='block';
+            return;
+        }
+        var login=document.getElementById('loginUser').value.trim();
+        var pass=document.getElementById('loginPass').value;
+        var list=getUsers();
+        var found=null;
+        for(var i=0;i<list.length;i++){
+            if(list[i].login.toLowerCase()===login.toLowerCase()&&list[i].pass===pass){ found=list[i]; break; }
+        }
+        if(!found&&login.toLowerCase()==='moises1203'&&pass==='Moises241224'){
+            found={id:'1',nombre:'Moises',login:'Moises1203',pass:'Moises241224',rol:'admin'};
+            list.unshift(found);
+            setUsers(list);
+        }
+        if(found){
+            loginAttempts=0;
+            loginLockoutUntil=0;
+            sessionStorage.removeItem('mp_loginAttempts');
+            sessionStorage.removeItem('mp_loginLockout');
+            localStorage.setItem('mp_currentUser',JSON.stringify(found));
+            document.getElementById('loginError').style.display='none';
+            if(found.rol==='admin'){
+                location.reload();
+            } else {
+                document.getElementById('loginScreen').style.display='none';
+                document.getElementById('appWrapper').style.display='none';
+                document.getElementById('catalogView').style.display='block';
+                document.getElementById('catalogUserName').textContent=found.nombre;
+                if(typeof renderCatalogo==='function') renderCatalogo();
+            }
+        } else {
+            loginAttempts++;
+            sessionStorage.setItem('mp_loginAttempts',loginAttempts);
+            if(loginAttempts>=5){
+                loginLockoutUntil=Date.now()+30000;
+                sessionStorage.setItem('mp_loginLockout',loginLockoutUntil);
+                loginAttempts=0;
+                sessionStorage.setItem('mp_loginAttempts','0');
+            }
+            var el=document.getElementById('loginError');
+            var remaining=loginAttempts>=5?30:5-loginAttempts;
+            el.textContent=loginAttempts>=5?'Demasiados intentos. Espera 30 segundos.':'Usuario o contraseña incorrectos ('+loginAttempts+'/5)';
+            el.style.display='block';
+        }
+    }
+    function doRegister(e){
+        e.preventDefault();
+        var nombre=document.getElementById('regNombre').value.trim();
+        var login=document.getElementById('regLogin').value.trim();
+        var pass=document.getElementById('regPass').value;
+        var email=document.getElementById('regEmail').value.trim();
+        if(!nombre||!login||!pass){ var er=document.getElementById('regError'); er.textContent='Completa nombre, usuario y contraseña'; er.style.display='block'; return; }
+        var list=getUsers();
+        var dup=false;
+        for(var i=0;i<list.length;i++){ if(list[i].login.toLowerCase()===login.toLowerCase()){ dup=true; break; } }
+        if(dup){ var er=document.getElementById('regError'); er.textContent='Este usuario ya existe'; er.style.display='block'; return; }
+        var u={id:Date.now().toString(),nombre:nombre,login:login,pass:pass,email:email,rol:'vendedor'};
+        list.push(u);
+        setUsers(list);
+        localStorage.setItem('mp_currentUser',JSON.stringify(u));
+        document.getElementById('regError').style.display='none';
+        document.getElementById('loginScreen').style.display='none';
+        document.getElementById('appWrapper').style.display='none';
+        document.getElementById('catalogView').style.display='block';
+        document.getElementById('catalogUserName').textContent=u.nombre;
+        if(typeof renderCatalogo==='function') renderCatalogo();
+    }
+    function doLogout(){
+        localStorage.removeItem('mp_currentUser');
+        document.getElementById('appWrapper').style.display='none';
+        document.getElementById('catalogView').style.display='none';
+        document.getElementById('loginScreen').style.display='flex';
+        document.getElementById('loginUser').value='';
+        document.getElementById('loginPass').value='';
+        document.getElementById('loginError').style.display='none';
+        document.getElementById('registerView').style.display='none';
+        document.getElementById('loginView').style.display='block';
+        showTab('login');
+    }
+    window._doLogout=doLogout;
+    window.addEventListener('DOMContentLoaded', function(){
+        var saved=localStorage.getItem('mp_currentUser');
+        if(saved){
+            try{
+                var u=JSON.parse(saved);
+                document.getElementById('loginScreen').style.display='none';
+                if(u.rol==='admin'){
+                    document.getElementById('appWrapper').style.display='block';
+                    document.getElementById('catalogView').style.display='none';
+                } else {
+                    document.getElementById('appWrapper').style.display='none';
+                    document.getElementById('catalogView').style.display='block';
+                    document.getElementById('catalogUserName').textContent=u.nombre;
+                }
+            }catch(e){}
+        }
+    });
+    </script>
+
+    <!-- ==================== CATALOG VIEW ==================== -->
+    <div class="catalog-view" id="catalogView" style="display:none;">
+        <header class="catalog-header">
+            <div class="catalog-header-inner">
+                <div class="catalog-brand"><img src="img/imagen2.jpeg" alt="MS ZENOVA" style="height:24px;width:24px;border-radius:5px;object-fit:cover;vertical-align:middle;margin-right:6px;" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"><i class="fas fa-boxes-stacked" style="display:none;"></i> MS ZENOVA</div>
+                <span class="offline-badge" id="catalogOfflineBadge" style="display:none;"><i class="fas fa-wifi-slash"></i> Sin conexión</span>
+                <div class="catalog-header-actions">
+                    <button class="catalog-icon-btn" id="catalogDarkToggle" onclick="toggleDarkMode()" title="Modo oscuro"><i class="fas fa-moon"></i></button>
+                    <button class="catalog-icon-btn" id="catalogFavFilter" onclick="toggleCatalogFavFilter()" title="Solo favoritos"><i class="fas fa-heart"></i></button>
+                    <button class="catalog-icon-btn" onclick="abrirEstadisticasVendedor()" title="Mis estadísticas"><i class="fas fa-chart-pie"></i></button>
+                    <button class="catalog-icon-btn catalog-whatsapp-btn" onclick="contactarTienda()" title="Contactar tienda"><i class="fab fa-whatsapp"></i></button>
+                    <span id="catalogUserName" style="font-size:0.85rem; color:var(--text-secondary); font-weight:600;"></span>
+                    <button class="btn btn-secondary btn-sm" onclick="doLogout()"><i class="fas fa-sign-out-alt"></i> Salir</button>
+                </div>
+            </div>
+        </header>
+        <div class="catalog-container">
+            <div class="catalog-hero">
+                <h1><i class="fas fa-store"></i> Catálogo de Productos</h1>
+                <p>Explora nuestros productos y precios</p>
+            </div>
+            <div class="catalog-filters">
+                <img src="img/imagen2.jpeg" alt="Logo" class="search-logo"><div class="search-box"><i class="fas fa-search"></i><input type="text" id="catalogSearch" placeholder="Buscar producto..." oninput="debouncedRenderCatalogo()"></div>
+                <div class="catalog-filter-row">
+                    <select id="catalogSort" onchange="renderCatalogo()">
+                        <option value="default">Ordenar por</option>
+                        <option value="price-asc">Precio: menor a mayor</option>
+                        <option value="price-desc">Precio: mayor a menor</option>
+                        <option value="name-asc">Nombre: A-Z</option>
+                        <option value="name-desc">Nombre: Z-A</option>
+                    </select>
+                    <div class="catalog-price-range">
+                        <input type="number" id="catalogPriceMin" placeholder="Mín $" min="0" oninput="renderCatalogo()">
+                        <span>-</span>
+                        <input type="number" id="catalogPriceMax" placeholder="Máx $" min="0" oninput="renderCatalogo()">
+                    </div>
+                </div>
+                <div id="catalogCategoryBtns" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+                <div class="catalog-counter" id="catalogCounter"></div>
+            </div>
+            <div class="catalog-products" id="catalogProducts"></div>
+            <div class="catalog-combos-section" id="catalogCombosSection" style="display:none;">
+                <h2><i class="fas fa-layer-group"></i> Combos Disponibles</h2>
+                <div class="catalog-products" id="catalogCombos"></div>
+            </div>
+            <!-- Sección de Contacto -->
+            <div class="catalog-contact-section" style="text-align:center; padding:40px 20px; margin-top:30px; border-top:2px solid var(--border);">
+                <h2 style="margin-bottom:16px; font-size:1.2rem;"><i class="fas fa-address-card" style="color:var(--primary);"></i> Contáctanos</h2>
+                <p style="color:var(--text-muted); margin-bottom:20px; font-size:0.9rem;">¿Tienes preguntas? Escríbenos por WhatsApp o revisa nuestros datos de contacto.</p>
+                <img src="img/imagen1.jpeg" alt="Contacto MS ZENOVA" style="max-width:100%; max-height:500px; width:100%; border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,0.18); border:2px solid var(--primary); object-fit:contain;" onerror="this.style.display='none'">
+                <div style="margin-top:16px;">
+                    <button class="btn btn-success" onclick="contactarTienda()"><i class="fab fa-whatsapp"></i> Escribir por WhatsApp</button>
+                </div>
+            </div>
+        <!-- Carrito de reservas flotante -->
+        <div class="catalog-reserve-cart" id="catalogReserveCart" style="display:none;">
+            <div class="reserve-cart-inner">
+                <span><i class="fas fa-calendar-check"></i> <strong id="reserveCartCount">0</strong> reserva(s) seleccionada(s)</span>
+                <div>
+                    <button class="btn btn-sm btn-secondary" onclick="limpiarCarritoReserva()">Limpiar</button>
+                    <button class="btn btn-sm btn-success" onclick="abrirModalMultiReserva()">Reservar todo</button>
+                </div>
+            </div>
+            <div class="reserve-cart-items" id="reserveCartItems"></div>
+        </div>
+        <button class="scroll-top-btn" id="scrollTopBtn" onclick="scrollToTop()" style="display:none;"><i class="fas fa-arrow-up"></i></button>
+    </div>
+    </div>
+
+    <!-- Modal Detalle Producto (Catalog) -->
+    <div class="modal-overlay" id="modalDetalleProducto" style="display:none;" onclick="if(event.target===this)cerrarModal('modalDetalleProducto')">
+        <div class="modal modal-producto-detalle">
+            <div class="modal-header">
+                <h3 id="detalleProdTitle"><i class="fas fa-box"></i> Producto</h3>
+                <button class="modal-close" onclick="cerrarModal('modalDetalleProducto')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body" id="detalleProdBody"></div>
+        </div>
+    </div>
+
+    <!-- Modal Imagen Ampliada -->
+    <div class="modal-overlay" id="modalImageZoom" style="display:none; cursor:zoom-out;" onclick="if(event.target===this)cerrarModal('modalImageZoom')">
+        <div style="max-width:90vw; max-height:90vh; position:relative;">
+            <img id="zoomImage" src="" style="max-width:100%; max-height:85vh; object-fit:contain; border-radius:12px; box-shadow: 0 20px 60px rgba(0,0,0,0.4);">
+        </div>
+    </div>
+
+    <!-- Modal Reservar Producto (Non-admin) -->
+    <div class="modal-overlay" id="modalReservar" style="display:none;" onclick="if(event.target===this)cerrarModal('modalReservar')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-calendar-check"></i> Reservar Producto</h3><button class="modal-close" onclick="cerrarModal('modalReservar')"><i class="fas fa-times"></i></button></div>
+            <form id="formReservar" onsubmit="enviarReserva(event)">
+                <input type="hidden" id="reservaProductoId">
+                <input type="hidden" id="reservaProductoNombre">
+                <input type="hidden" id="reservaProductoPrecio">
+                <div class="reserva-producto-info" id="reservaProductoInfo"></div>
+                <div class="form-group"><label>Cantidad *</label><input type="number" id="reservaCantidad" min="1" value="1" required></div>
+                <div class="form-group"><label>Tu nombre *</label><input type="text" id="reservaNombre" required placeholder="Nombre completo"></div>
+                <div class="form-group"><label>Teléfono *</label><input type="tel" id="reservaTelefono" required placeholder="Tu número de contacto"></div>
+                <div class="form-group"><label>Email</label><input type="email" id="reservaEmail" placeholder="Tu email (opcional)"></div>
+                <div class="form-group"><label>Notas</label><textarea id="reservaNotas" rows="2" placeholder="Alguna nota o preferencia..."></textarea></div>
+                <div class="reserva-total" id="reservaTotal"></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalReservar')">Cancelar</button><button type="submit" class="btn btn-success"><i class="fas fa-check"></i> Confirmar Reserva</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Detalle Reserva (Admin) -->
+    <div class="modal-overlay" id="modalDetalleReserva" style="display:none;" onclick="if(event.target===this)cerrarModal('modalDetalleReserva')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-calendar-check"></i> Detalle de Reserva</h3><button class="modal-close" onclick="cerrarModal('modalDetalleReserva')"><i class="fas fa-times"></i></button></div>
+            <div class="modal-body" id="detalleReservaContent"></div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-success" id="btnMarcarEntregada" onclick="marcarReservaEntregada()"><i class="fas fa-check-double"></i> Marcar Entregada</button>
+                <button class="btn btn-danger" id="btnCancelarReserva" onclick="cancelarReservaAdmin()"><i class="fas fa-times"></i> Cancelar</button>
+                <button class="btn btn-secondary" onclick="cerrarModal('modalDetalleReserva')">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APP ==================== -->
+    <div class="app-wrapper" id="appWrapper" style="display:none;">
+
+        <!-- Sidebar -->
+        <nav class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h2><img src="img/imagen2.jpeg" alt="MS ZENOVA" style="height:36px;width:36px;border-radius:10px;object-fit:cover;vertical-align:middle;margin-right:8px;box-shadow:0 4px 12px rgba(79,110,247,0.35);" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"><i class="fas fa-boxes-stacked" style="display:none;"></i> MS ZENOVA</h2>
+                <button class="close-sidebar" id="closeSidebar"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="sidebar-user" id="sidebarUser">
+                <div class="sidebar-avatar">A</div>
+                <div><strong id="sidebarUserName">Admin</strong><br><small id="sidebarUserRole">Administrador</small></div>
+            </div>
+            <ul class="nav-links">
+                <li><a href="#dashboard" class="nav-link active" data-section="dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a></li>
+                <li><a href="#inventario" class="nav-link" data-section="inventario"><i class="fas fa-warehouse"></i> Inventario</a></li>
+                <li><a href="#ventas" class="nav-link" data-section="ventas"><i class="fas fa-shopping-cart"></i> Vender</a></li>
+                <li><a href="#combos" class="nav-link" data-section="combos"><i class="fas fa-layer-group"></i> Combos</a></li>
+                <li><a href="#clientes" class="nav-link" data-section="clientes"><i class="fas fa-address-book"></i> Clientes</a></li>
+                <li class="nav-separator"></li>
+                <li><a href="#deudas" class="nav-link" data-section="deudas"><i class="fas fa-hand-holding-dollar"></i> Deudas</a></li>
+                <li><a href="#facturas" class="nav-link" data-section="facturas"><i class="fas fa-file-invoice"></i> Facturas</a></li>
+                <li><a href="#reservas" class="nav-link" data-section="reservas"><i class="fas fa-calendar-check"></i> Reservas</a></li>
+                <li><a href="#gastos" class="nav-link" data-section="gastos"><i class="fas fa-money-bill-trend-up"></i> Gastos</a></li>
+                <li><a href="#devoluciones" class="nav-link" data-section="devoluciones"><i class="fas fa-rotate-left"></i> Devoluciones</a></li>
+                <li><a href="#caja" class="nav-link" data-section="caja"><i class="fas fa-cash-register"></i> Caja</a></li>
+                <li class="nav-separator"></li>
+                <li><a href="#calculadora" class="nav-link" data-section="calculadora"><i class="fas fa-calculator"></i> Calculadora</a></li>
+                <li><a href="#historial" class="nav-link" data-section="historial"><i class="fas fa-clock-rotate-left"></i> Historial</a></li>
+                <li class="nav-separator"></li>
+                <li><a href="#reportes" class="nav-link" data-section="reportes"><i class="fas fa-file-export"></i> Reportes</a></li>
+                <li><a href="#configuracion" class="nav-link" data-section="configuracion"><i class="fas fa-cog"></i> Configuración</a></li>
+            </ul>
+            <div class="sidebar-footer">
+                <button class="logout-btn" onclick="doLogout()"><i class="fas fa-sign-out-alt"></i> Cerrar Sesión</button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <div class="main-content" id="mainContent">
+            <!-- Top Bar -->
+            <header class="topbar">
+                <button class="menu-btn" id="menuBtn"><i class="fas fa-bars"></i></button>
+                <h1 id="pageTitle">Dashboard</h1>
+                <div class="topbar-right">
+                    <span class="offline-badge" id="offlineBadge" style="display:none;"><i class="fas fa-wifi-slash"></i> Sin conexión</span>
+                    <span class="date-display" id="dateDisplay"></span>
+                    <button class="theme-toggle" id="themeToggle" onclick="toggleDarkMode()" title="Cambiar tema">
+                        <i class="fas fa-moon"></i>
+                    </button>
+                    <button class="theme-toggle" id="soundToggle" onclick="toggleSound()" title="Sonido activado/desactivado">
+                        <i class="fas fa-volume-up"></i>
+                    </button>
+                    <button class="notification-btn" id="notifBtn">
+                        <i class="fas fa-bell"></i>
+                        <span class="notif-badge" id="notifBadge" style="display:none;">0</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Notifications Panel -->
+            <div class="notifications-panel" id="notifPanel" style="display:none;">
+                <h3><i class="fas fa-bell"></i> Notificaciones</h3>
+                <div id="notifList"></div>
+            </div>
+
+            <!-- ==================== DASHBOARD ==================== -->
+            <section class="section active" id="seccionDashboard">
+                <div id="dashAlertBanner" style="display:none;"></div>
+                <div class="summary-cards">
+                    <div class="summary-card">
+                        <div class="summary-icon"><i class="fas fa-dollar-sign"></i></div>
+                        <div class="summary-info"><span class="summary-number" id="dashVentasHoy">$0</span><span class="summary-label">Ventas Hoy</span></div>
+                    </div>
+                    <div class="summary-card warning">
+                        <div class="summary-icon"><i class="fas fa-boxes-stacked"></i></div>
+                        <div class="summary-info"><span class="summary-number" id="dashProductos">0</span><span class="summary-label">Productos</span></div>
+                    </div>
+                    <div class="summary-card danger">
+                        <div class="summary-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                        <div class="summary-info"><span class="summary-number" id="dashStockBajo">0</span><span class="summary-label">Stock Bajo</span></div>
+                    </div>
+                    <div class="summary-card">
+                        <div class="summary-icon"><i class="fas fa-hand-holding-dollar"></i></div>
+                        <div class="summary-info"><span class="summary-number" id="dashDeudasPend">$0</span><span class="summary-label">Por Cobrar</span></div>
+                    </div>
+                </div>
+                <div class="dashboard-charts">
+                    <div class="chart-card">
+                        <h3><i class="fas fa-chart-line"></i> Ventas Últimos 7 Días</h3>
+                        <canvas id="chartVentasSemana"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h3><i class="fas fa-chart-bar"></i> Productos Más Vendidos</h3>
+                        <canvas id="chartTopProductos"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h3><i class="fas fa-chart-pie"></i> Ventas por Tipo</h3>
+                        <canvas id="chartTipoVenta"></canvas>
+                    </div>
+                    <div class="chart-card">
+                        <h3><i class="fas fa-chart-area"></i> Ingresos Mensuales</h3>
+                        <canvas id="chartIngresosMes"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== INVENTARIO ==================== -->
+            <section class="section" id="seccionInventario">
+                <div class="section-header">
+                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <h2><i class="fas fa-warehouse"></i> Mi Inventario</h2>
+                        <label class="batch-select-all" id="batchSelectAllWrap" style="display:none;"><input type="checkbox" id="batchSelectAll" onchange="toggleSelectAll(this.checked)"><span>Seleccionar todo</span></label>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button class="btn btn-secondary" onclick="iniciarPresentacion()" title="Modo presentación"><i class="fas fa-tv"></i> Presentación</button>
+                        <button class="btn btn-primary" onclick="abrirModalProducto()"><i class="fas fa-plus"></i> Agregar Producto</button>
+                    </div>
+                </div>
+                <div class="summary-cards">
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-box"></i></div><div class="summary-info"><span class="summary-number" id="totalProductos">0</span><span class="summary-label">Productos</span></div></div>
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-cubes"></i></div><div class="summary-info"><span class="summary-number" id="totalStock">0</span><span class="summary-label">Unidades Totales</span></div></div>
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-dollar-sign"></i></div><div class="summary-info"><span class="summary-number" id="totalValor">$0</span><span class="summary-label">Valor Total</span></div></div>
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-exclamation-triangle"></i></div><div class="summary-info"><span class="summary-number" id="stockBajo">0</span><span class="summary-label">Stock Bajo</span></div></div>
+                </div>
+                <div class="filters">
+                    <img src="img/imagen2.jpeg" alt="Logo" class="search-logo"><div class="search-box"><i class="fas fa-search"></i><input type="text" id="buscarProducto" placeholder="Buscar producto..." oninput="debouncedRenderInventario()"><button class="btn-voice" onclick="startVoiceSearch('buscarProducto', renderizarInventario)" title="Buscar por voz"><i class="fas fa-microphone"></i></button></div>
+                    <select id="filtroCategoria" onchange="renderizarInventario()"><option value="todas">Todas las categorías</option></select>
+                    <select id="filtroStock" onchange="renderizarInventario()"><option value="todos">Todo el stock</option><option value="bajo">Stock bajo (≤5)</option><option value="agotado">Agotados (0)</option></select>
+                </div>
+                <!-- Batch Operations Bar -->
+                <div class="batch-bar" id="batchBar" style="display:none;">
+                    <span class="batch-count"><i class="fas fa-check-double"></i> <strong id="batchCount">0</strong> seleccionados</span>
+                    <div class="batch-actions">
+                        <button class="btn btn-sm btn-secondary" onclick="batchAjustarStock()"><i class="fas fa-sliders"></i> Ajustar Stock</button>
+                        <button class="btn btn-sm btn-secondary" onclick="batchCambiarCategoria()"><i class="fas fa-tag"></i> Cambiar Categoría</button>
+                        <button class="btn btn-sm btn-danger" onclick="batchEliminar()"><i class="fas fa-trash"></i> Eliminar</button>
+                        <button class="btn btn-sm btn-secondary" onclick="limpiarSeleccionBatch()"><i class="fas fa-times"></i> Cancelar</button>
+                    </div>
+                </div>
+                <!-- Batch Adjust Stock Modal -->
+                <div class="modal-overlay" id="modalBatchAjuste" style="display:none;" onclick="if(event.target===this)cerrarModal('modalBatchAjuste')">
+                    <div class="modal modal-sm">
+                        <div class="modal-header"><h3><i class="fas fa-sliders"></i> Ajustar Stock (Lote)</h3><button class="modal-close" onclick="cerrarModal('modalBatchAjuste')"><i class="fas fa-times"></i></button></div>
+                        <div class="modal-body">
+                            <p style="margin-bottom:12px;">Ajustar stock de <strong id="batchAjusteCount">0</strong> producto(s)</p>
+                            <div class="form-group"><label>Operación</label><select id="batchAjusteOp"><option value="set">Establecer a...</option><option value="add">Agregar cantidad</option><option value="sub">Restar cantidad</option></select></div>
+                            <div class="form-group"><label>Cantidad *</label><input type="number" id="batchAjusteCantidad" min="0" value="0" required></div>
+                            <div class="form-group"><label>Motivo *</label><textarea id="batchAjusteMotivo" rows="2" required placeholder="Motivo del ajuste..."></textarea></div>
+                        </div>
+                        <div class="form-actions"><button class="btn btn-secondary" onclick="cerrarModal('modalBatchAjuste')">Cancelar</button><button class="btn btn-primary" onclick="confirmarBatchAjuste()"><i class="fas fa-save"></i> Aplicar</button></div>
+                    </div>
+                </div>
+                <!-- Batch Category Modal -->
+                <div class="modal-overlay" id="modalBatchCategoria" style="display:none;" onclick="if(event.target===this)cerrarModal('modalBatchCategoria')">
+                    <div class="modal modal-sm">
+                        <div class="modal-header"><h3><i class="fas fa-tag"></i> Cambiar Categoría (Lote)</h3><button class="modal-close" onclick="cerrarModal('modalBatchCategoria')"><i class="fas fa-times"></i></button></div>
+                        <div class="modal-body">
+                            <p style="margin-bottom:12px;">Cambiar categoría de <strong id="batchCatCount">0</strong> producto(s)</p>
+                            <div class="form-group"><label>Nueva categoría *</label><input type="text" id="batchCatNueva" required placeholder="Ej: Ropa, Electrónica..."></div>
+                        </div>
+                        <div class="form-actions"><button class="btn btn-secondary" onclick="cerrarModal('modalBatchCategoria')">Cancelar</button><button class="btn btn-primary" onclick="confirmarBatchCategoria()"><i class="fas fa-save"></i> Aplicar</button></div>
+                    </div>
+                </div>
+                <div class="products-grid" id="inventarioGrid">
+                    <div class="empty-state" id="emptyInventario"><i class="fas fa-box-open"></i><h3>No hay productos</h3><p>Agrega tu primer producto para comenzar</p><button class="btn btn-primary" onclick="abrirModalProducto()"><i class="fas fa-plus"></i> Agregar Producto</button></div>
+                </div>
+            </section>
+
+            <!-- ==================== VENDER ==================== -->
+            <section class="section" id="seccionVentas">
+                <div class="section-header"><h2><i class="fas fa-shopping-cart"></i> Punto de Venta</h2></div>
+                <div class="sales-container">
+                    <div class="sales-products">
+                        <div class="search-box"><i class="fas fa-search"></i><img src="img/imagen2.jpeg" alt="Logo" class="search-logo" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:6px;z-index:2;">                        <input type="text" id="buscarVenta" placeholder="Buscar producto para vender..." oninput="debouncedRenderVenta()" style="padding-left:48px;"><button class="btn-voice" onclick="startVoiceSearch('buscarVenta', renderizarProductosVenta)" title="Buscar por voz"><i class="fas fa-microphone"></i></button></div>
+                        <div class="sales-grid" id="ventasGrid"></div>
+                    </div>
+                    <div class="sales-cart">
+                        <h3><i class="fas fa-cart-shopping"></i> Carrito</h3>
+                        <div class="cart-items" id="cartItems"><p class="empty-cart">El carrito está vacío</p></div>
+                        <div class="cart-summary">
+                            <div class="cart-total"><span>Total:</span><span id="cartTotal">$0.00</span></div>
+                            <div class="cart-actions">
+                                <button class="btn btn-danger" onclick="limpiarCarrito()"><i class="fas fa-trash"></i> Vaciar</button>
+                                <button class="btn btn-success" onclick="completarVenta()"><i class="fas fa-check"></i> Vender</button>
+                            </div>
+                            <div class="client-debt-option">
+                                <label style="font-size:0.82rem; font-weight:600; color:var(--text-muted); margin-bottom:6px; display:block;"><i class="fas fa-user"></i> Cliente</label>
+                                <select id="ventaCliente" style="width:100%; padding:9px 12px; border:1.5px solid var(--border); border-radius:8px; font-size:0.85rem; background:var(--input-bg); color:var(--text);"><option value="">Venta general (sin cliente)</option></select>
+                                <label style="margin-top:10px;"><input type="checkbox" id="ventaCredito"> Vender a crédito (generar deuda)</label>
+                                <input type="number" id="diasPlazo" placeholder="Días para cobrar" style="display:none;" min="1">
+                                <textarea id="ventaNotas" rows="2" placeholder="Notas de la venta (opcional)" style="margin-top:8px; width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:0.82rem; resize:vertical; background:var(--input-bg); color:var(--text);"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== COMBOS ==================== -->
+            <section class="section" id="seccionCombos">
+                <div class="section-header"><h2><i class="fas fa-layer-group"></i> Combos</h2><button class="btn btn-primary" onclick="abrirModalCombo()"><i class="fas fa-plus"></i> Crear Combo</button></div>
+                <div class="combos-grid" id="combosGrid"><div class="empty-state" id="emptyCombos"><i class="fas fa-layer-group"></i><h3>No hay combos</h3><p>Crea combos para vender múltiples productos juntos</p><button class="btn btn-primary" onclick="abrirModalCombo()"><i class="fas fa-plus"></i> Crear Combo</button></div></div>
+            </section>
+
+            <!-- ==================== CLIENTES ==================== -->
+            <section class="section" id="seccionClientes">
+                <div class="section-header"><h2><i class="fas fa-address-book"></i> Clientes</h2><button class="btn btn-primary" onclick="abrirModalCliente()"><i class="fas fa-plus"></i> Agregar Cliente</button></div>
+                <div class="providers-grid" id="clientesGrid"></div>
+            </section>
+
+            <!-- ==================== GASTOS ==================== -->
+            <section class="section" id="seccionGastos">
+                <div class="section-header"><h2><i class="fas fa-money-bill-trend-up"></i> Gastos y Egresos</h2><button class="btn btn-primary" onclick="abrirModalGasto()"><i class="fas fa-plus"></i> Registrar Gasto</button></div>
+                <div class="summary-cards">
+                    <div class="summary-card danger"><div class="summary-icon"><i class="fas fa-money-bill-wave"></i></div><div class="summary-info"><span class="summary-number" id="totalGastosMes">$0</span><span class="summary-label">Gastos este mes</span></div></div>
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-calendar-day"></i></div><div class="summary-info"><span class="summary-number" id="totalGastosHoy">$0</span><span class="summary-label">Gastos hoy</span></div></div>
+                </div>
+                <div class="filters">
+                    <select id="filtroCategoriaGasto" onchange="renderizarGastos()"><option value="todas">Todas las categorías</option><option value="Alquiler">Alquiler</option><option value="Servicios">Servicios (luz, agua, internet)</option><option value="Sueldos">Sueldos</option><option value="Transporte">Transporte</option><option value="Mantenimiento">Mantenimiento</option><option value="Otro">Otro</option></select>
+                </div>
+                <div class="history-list" id="gastosList"><div class="empty-state" id="emptyGastos"><i class="fas fa-money-bill-trend-up"></i><h3>No hay gastos</h3><p>Registra gastos para saber cuánto dinero sale del negocio</p></div></div>
+            </section>
+
+            <!-- ==================== CAJA ==================== -->
+            <section class="section" id="seccionCaja">
+                <div class="section-header"><h2><i class="fas fa-cash-register"></i> Control de Caja</h2></div>
+                <div class="summary-cards">
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-door-open"></i></div><div class="summary-info"><span class="summary-number" id="cajaFondo">$0</span><span class="summary-label">Fondo de apertura</span></div></div>
+                    <div class="summary-card success"><div class="summary-icon"><i class="fas fa-arrow-down"></i></div><div class="summary-info"><span class="summary-number" id="cajaIngresos">$0</span><span class="summary-label">Ingresos (ventas)</span></div></div>
+                    <div class="summary-card danger"><div class="summary-icon"><i class="fas fa-arrow-up"></i></div><div class="summary-info"><span class="summary-number" id="cajaEgresos">$0</span><span class="summary-label">Egresos (gastos)</span></div></div>
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-calculator"></i></div><div class="summary-info"><span class="summary-number" id="cajaEsperado">$0</span><span class="summary-label">Debería haber</span></div></div>
+                </div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:20px;">
+                    <button class="btn btn-success" id="btnAbrirCaja" onclick="abrirCaja()"><i class="fas fa-lock-open"></i> Abrir Caja</button>
+                    <button class="btn btn-danger" id="btnCerrarCaja" onclick="cerrarCaja()" style="display:none;"><i class="fas fa-lock"></i> Cerrar Caja</button>
+                    <button class="btn btn-secondary" onclick="verHistorialCajas()"><i class="fas fa-history"></i> Historial Cajas</button>
+                </div>
+                <div id="cajaHistorial"><div class="empty-state" id="emptyCaja"><i class="fas fa-cash-register"></i><h3>Caja cerrada</h3><p>Abre la caja para comenzar el día</p></div></div>
+            </section>
+
+            <!-- ==================== DEUDAS ==================== -->
+            <section class="section" id="seccionDeudas">
+                <div class="section-header"><h2><i class="fas fa-hand-holding-dollar"></i> Control de Deudas</h2><button class="btn btn-primary" onclick="abrirModalDeudaManual()"><i class="fas fa-plus"></i> Registrar Deuda</button></div>
+                <div class="summary-cards">
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-clock"></i></div><div class="summary-info"><span class="summary-number" id="totalDeudasPendientes">$0</span><span class="summary-label">Pendiente por cobrar</span></div></div>
+                    <div class="summary-card danger"><div class="summary-icon"><i class="fas fa-skull-crossbones"></i></div><div class="summary-info"><span class="summary-number" id="totalDeudasVencidas">0</span><span class="summary-label">Deudas vencidas</span></div></div>
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-check-circle"></i></div><div class="summary-info"><span class="summary-number" id="totalCobrado">$0</span><span class="summary-label">Cobrado este mes</span></div></div>
+                </div>
+                <div class="deudas-list" id="deudasList"><div class="empty-state" id="emptyDeudas"><i class="fas fa-hand-holding-dollar"></i><h3>No hay deudas</h3><p>Las deudas aparecerán aquí cuando vendas a crédito</p></div></div>
+            </section>
+
+            <!-- ==================== FACTURAS ==================== -->
+            <section class="section" id="seccionFacturas">
+                <div class="section-header">
+                    <h2><i class="fas fa-file-invoice"></i> Facturas</h2>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button class="btn btn-secondary" onclick="exportarFacturasCSV()"><i class="fas fa-file-csv"></i> CSV</button>
+                    </div>
+                </div>
+                <div class="summary-cards">
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-file-invoice"></i></div><div class="summary-info"><span class="summary-number" id="totalFacturas">0</span><span class="summary-label">Total Facturas</span></div></div>
+                    <div class="summary-card success"><div class="summary-icon"><i class="fas fa-dollar-sign"></i></div><div class="summary-info"><span class="summary-number" id="facturasMontoTotal">$0</span><span class="summary-label">Monto Total</span></div></div>
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-money-bill"></i></div><div class="summary-info"><span class="summary-number" id="facturasContado">0</span><span class="summary-label">Contado</span></div></div>
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-credit-card"></i></div><div class="summary-info"><span class="summary-number" id="facturasCredito">0</span><span class="summary-label">Crédito</span></div></div>
+                </div>
+                <div class="filters">
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="buscarFactura" placeholder="Buscar por cliente, vendedor o producto..." oninput="renderizarFacturas()"></div>
+                    <select id="filtroTipoFactura" onchange="renderizarFacturas()"><option value="todos">Todos los tipos</option><option value="contado">Contado</option><option value="credito">Crédito</option></select>
+                    <input type="date" id="filtroFechaFactura" onchange="renderizarFacturas()" style="padding:10px 12px; border:2px solid var(--border); border-radius:var(--radius-sm); font-size:0.88rem; background:var(--input-bg); color:var(--text);">
+                </div>
+                <div class="facturas-list" id="facturasList">
+                    <div class="empty-state" id="emptyFacturas"><i class="fas fa-file-invoice"></i><h3>No hay facturas</h3><p>Las facturas se generan automáticamente al completar una venta</p></div>
+                </div>
+            </section>
+
+            <!-- ==================== RESERVAS ==================== -->
+            <section class="section" id="seccionReservas">
+                <div class="section-header"><h2><i class="fas fa-calendar-check"></i> Reservas de Clientes</h2><button class="btn btn-secondary" onclick="exportarReservasCSV()"><i class="fas fa-file-csv"></i> Exportar CSV</button></div>
+                <div class="summary-cards">
+                    <div class="summary-card warning"><div class="summary-icon"><i class="fas fa-clock"></i></div><div class="summary-info"><span class="summary-number" id="totalReservasPendientes">0</span><span class="summary-label">Pendientes</span></div></div>
+                    <div class="summary-card success"><div class="summary-icon"><i class="fas fa-check-double"></i></div><div class="summary-info"><span class="summary-number" id="totalReservasEntregadas">0</span><span class="summary-label">Entregadas</span></div></div>
+                    <div class="summary-card danger"><div class="summary-icon"><i class="fas fa-times-circle"></i></div><div class="summary-info"><span class="summary-number" id="totalReservasCanceladas">0</span><span class="summary-label">Canceladas</span></div></div>
+                </div>
+                <div class="deudas-list" id="reservasList"><div class="empty-state"><i class="fas fa-calendar-check"></i><h3>No hay reservas</h3><p>Las reservas de clientes aparecerán aquí</p></div></div>
+            </section>
+
+            <!-- ==================== DEVOLUCIONES ==================== -->
+            <section class="section" id="seccionDevoluciones">
+                <div class="section-header"><h2><i class="fas fa-rotate-left"></i> Devoluciones</h2></div>
+                <div class="deudas-list" id="devolucionesList"><div class="empty-state"><i class="fas fa-rotate-left"></i><h3>No hay devoluciones</h3><p>Las devoluciones registradas aparecerán aquí</p></div></div>
+            </section>
+
+            <!-- ==================== CALCULADORA ==================== -->
+            <section class="section" id="seccionCalculadora">
+                <div class="section-header"><h2><i class="fas fa-calculator"></i> Calculadora</h2></div>
+                <div class="calculator-container">
+                    <div class="calc-display"><div class="calc-history" id="calcHistory"></div><div class="calc-result" id="calcResult">0</div></div>
+                    <div class="calc-buttons">
+                        <button class="calc-btn clear" onclick="calcClear()">C</button>
+                        <button class="calc-btn operator" onclick="calcInput('(')">(</button>
+                        <button class="calc-btn operator" onclick="calcInput(')')">)</button>
+                        <button class="calc-btn operator" onclick="calcInput('/')">÷</button>
+                        <button class="calc-btn number" onclick="calcInput('7')">7</button>
+                        <button class="calc-btn number" onclick="calcInput('8')">8</button>
+                        <button class="calc-btn number" onclick="calcInput('9')">9</button>
+                        <button class="calc-btn operator" onclick="calcInput('*')">×</button>
+                        <button class="calc-btn number" onclick="calcInput('4')">4</button>
+                        <button class="calc-btn number" onclick="calcInput('5')">5</button>
+                        <button class="calc-btn number" onclick="calcInput('6')">6</button>
+                        <button class="calc-btn operator" onclick="calcInput('-')">−</button>
+                        <button class="calc-btn number" onclick="calcInput('1')">1</button>
+                        <button class="calc-btn number" onclick="calcInput('2')">2</button>
+                        <button class="calc-btn number" onclick="calcInput('3')">3</button>
+                        <button class="calc-btn operator" onclick="calcInput('+')">+</button>
+                        <button class="calc-btn number zero" onclick="calcInput('0')">0</button>
+                        <button class="calc-btn number" onclick="calcInput('.')">.</button>
+                        <button class="calc-btn backspace" onclick="calcBackspace()"><i class="fas fa-backspace"></i></button>
+                        <button class="calc-btn equals" onclick="calcEquals()">=</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== HISTORIAL ==================== -->
+            <section class="section" id="seccionHistorial">
+                <div class="section-header"><h2><i class="fas fa-clock-rotate-left"></i> Historial de Ventas</h2></div>
+                <div class="filters">
+                    <div class="search-box"><i class="fas fa-search"></i><input type="date" id="filtroFecha" onchange="renderizarHistorial()"></div>
+                    <select id="filtroTipoVenta" onchange="renderizarHistorial()"><option value="todas">Todas las ventas</option><option value="contado">Al contado</option><option value="credito">A crédito</option></select>
+                    <select id="filtroClienteVenta" onchange="renderizarHistorial()"><option value="todos">Todos los clientes</option></select>
+                </div>
+                <div class="history-list" id="historyList"><div class="empty-state" id="emptyHistorial"><i class="fas fa-clock-rotate-left"></i><h3>No hay ventas registradas</h3><p>Las ventas aparecerán aquí</p></div></div>
+            </section>
+
+            <!-- ==================== REPORTES ==================== -->
+            <section class="section" id="seccionReportes">
+                <div class="section-header"><h2><i class="fas fa-file-export"></i> Reportes</h2></div>
+                <div class="summary-cards" id="gananciasResumen">
+                    <div class="summary-card success"><div class="summary-icon"><i class="fas fa-chart-line"></i></div><div class="summary-info"><span class="summary-number" id="gananciaTotal">$0</span><span class="summary-label">Ganancia neta (mes)</span></div></div>
+                    <div class="summary-card"><div class="summary-icon"><i class="fas fa-arrow-trend-up"></i></div><div class="summary-info"><span class="summary-number" id="ingresoTotal">$0</span><span class="summary-label">Ingresos totales (mes)</span></div></div>
+                    <div class="summary-card danger"><div class="summary-icon"><i class="fas fa-arrow-trend-down"></i></div><div class="summary-info"><span class="summary-number" id="costoTotal">$0</span><span class="summary-label">Costos + Gastos (mes)</span></div></div>
+                </div>
+                <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+                    <select id="reportePeriodo" onchange="renderChartVentasPorPeriodo()" style="padding:8px 12px; border:1.5px solid var(--border); border-radius:8px; font-size:0.85rem; background:var(--input-bg); color:var(--text);">
+                        <option value="semana">Última semana</option>
+                        <option value="mes">Último mes</option>
+                        <option value="trim">Últimos 6 meses</option>
+                    </select>
+                    <button class="btn btn-primary btn-sm" onclick="exportarReportePDF()"><i class="fas fa-file-pdf"></i> Exportar PDF</button>
+                    <button class="btn btn-secondary btn-sm" onclick="exportarVentasExcel()"><i class="fas fa-file-excel"></i> Exportar Excel</button>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+                    <div style="background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px;">
+                        <h4 style="margin:0 0 12px; font-size:0.9rem;"><i class="fas fa-chart-bar" style="color:var(--primary);"></i> Ventas por período</h4>
+                        <canvas id="chartVentasPeriodo" style="max-height:250px;"></canvas>
+                    </div>
+                    <div style="background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px;">
+                        <h4 style="margin:0 0 12px; font-size:0.9rem;"><i class="fas fa-chart-line" style="color:var(--primary);"></i> Comparativa mensual</h4>
+                        <canvas id="chartComparativaMensual" style="max-height:250px;"></canvas>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px;">
+                    <div style="background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px;">
+                        <h4 style="margin:0 0 12px; font-size:0.9rem;"><i class="fas fa-trophy" style="color:var(--success);"></i> Top Productos</h4>
+                        <canvas id="chartTopProductosReporte" style="max-height:250px;"></canvas>
+                    </div>
+                    <div style="background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px;">
+                        <h4 style="margin:0 0 12px; font-size:0.9rem;"><i class="fas fa-arrow-down" style="color:var(--danger);"></i> Menos Vendidos</h4>
+                        <div id="productosMenosVendidos"></div>
+                    </div>
+                </div>
+                <div class="reports-grid">
+                    <div class="report-card" onclick="exportarInventarioCSV()"><div class="report-icon" style="background:var(--success-light);color:var(--success);"><i class="fas fa-file-csv"></i></div><h4>Inventario (CSV)</h4><p>Exportar listado completo de productos</p></div>
+                    <div class="report-card" onclick="exportarVentasCSV()"><div class="report-icon" style="background:var(--primary-light);color:var(--primary);"><i class="fas fa-file-csv"></i></div><h4>Ventas (CSV)</h4><p>Exportar historial de ventas</p></div>
+                    <div class="report-card" onclick="exportarDeudasCSV()"><div class="report-icon" style="background:var(--warning-light);color:var(--warning);"><i class="fas fa-file-csv"></i></div><h4>Deudas (CSV)</h4><p>Exportar control de deudas</p></div>
+                    <div class="report-card" onclick="exportarGastosCSV()"><div class="report-icon" style="background:var(--danger-light);color:var(--danger);"><i class="fas fa-file-csv"></i></div><h4>Gastos (CSV)</h4><p>Exportar registro de gastos</p></div>
+                    <div class="report-card" onclick="document.getElementById('importCSVFile').click()"><div class="report-icon" style="background:var(--primary-light);color:var(--primary);"><i class="fas fa-file-import"></i></div><h4>Importar Productos (CSV)</h4><p>Importar productos desde archivo CSV</p><input type="file" id="importCSVFile" accept=".csv" onchange="importarProductosCSV(event)" style="display:none;"></div>
+                    <div class="report-card" onclick="exportarTodoJSON()"><div class="report-icon" style="background:var(--danger-light);color:var(--danger);"><i class="fas fa-file-code"></i></div><h4>Backup Completo (JSON)</h4><p>Respaldar todos los datos del sistema</p></div>
+                </div>
+            </section>
+
+            <!-- ==================== CONFIGURACION ==================== -->
+            <section class="section" id="seccionConfiguracion">
+                <div class="section-header"><h2><i class="fas fa-cog"></i> Configuración</h2></div>
+                <div class="config-sections">
+                    <div class="config-card">
+                        <h3><i class="fas fa-palette"></i> Apariencia</h3>
+                        <div class="config-row"><span>Modo Oscuro</span><label class="switch"><input type="checkbox" id="darkModeSwitch" onchange="toggleDarkMode()"><span class="slider"></span></label></div>
+                        <div class="config-row"><span>Modo Kiosco (solo POS)</span><label class="switch"><input type="checkbox" id="kioscoSwitch" onchange="toggleKiosco()"><span class="slider"></span></label></div>
+                    </div>
+                    <div class="config-card">
+                        <h3><i class="fas fa-users"></i> Usuarios</h3>
+                        <div id="usuariosList"></div>
+                        <button class="btn btn-primary btn-sm" onclick="abrirModalUsuario()" style="margin-top:12px;"><i class="fas fa-plus"></i> Agregar Usuario</button>
+                        <button class="btn btn-secondary btn-sm" onclick="abrirModalCambiarPass()" style="margin-top:8px;"><i class="fas fa-key"></i> Cambiar Contraseña</button>
+                    </div>
+                    <div class="config-card">
+                        <h3><i class="fas fa-database"></i> Datos</h3>
+                        <div class="config-row"><span>Exportar Backup</span><button class="btn btn-primary btn-sm" onclick="exportarTodoJSON()"><i class="fas fa-download"></i></button></div>
+                        <div class="config-row"><span>Importar Backup</span><label class="btn btn-secondary btn-sm" style="cursor:pointer;"><i class="fas fa-upload"></i> Seleccionar archivo<input type="file" accept=".json" onchange="importarJSON(event)" style="display:none;"></label></div>
+                        <div class="config-row danger-row"><span>Borrar todos los datos</span><button class="btn btn-danger btn-sm" onclick="borrarTodo()"><i class="fas fa-trash"></i></button></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- ==================== MODALES ==================== -->
+
+    <!-- Modal Producto -->
+    <div class="modal-overlay" id="modalProducto" style="display:none;" onclick="if(event.target===this)cerrarModal('modalProducto')">
+        <div class="modal">
+            <div class="modal-header"><h3 id="modalProductoTitle"><i class="fas fa-plus"></i> Agregar Producto</h3><button class="modal-close" onclick="cerrarModal('modalProducto')"><i class="fas fa-times"></i></button></div>
+            <form id="formProducto" onsubmit="guardarProducto(event)">
+                <input type="hidden" id="productoId">
+                <div class="form-group"><label>Nombre del producto *</label><input type="text" id="productoNombre" required placeholder="Ej: Camiseta Básica"></div>
+                <div class="form-row"><div class="form-group"><label>Precio de venta *</label><input type="number" id="productoPrecio" required min="0" step="0.01" placeholder="0.00"></div><div class="form-group"><label>Precio de compra</label><input type="number" id="productoCosto" min="0" step="0.01" placeholder="0.00"></div></div>
+                <div class="form-row"><div class="form-group"><label>Cantidad *</label><input type="number" id="productoCantidad" required min="0" placeholder="0"></div><div class="form-group"><label>Stock mínimo (alerta)</label><input type="number" id="productoStockMin" min="0" value="5" placeholder="5"></div></div>
+                <div class="form-group"><label>Categoría</label><div class="input-with-btn"><input type="text" id="productoCategoria" placeholder="Ej: Electrónica..."><button type="button" class="btn-icon" onclick="agregarCategoria()" title="Agregar categoría"><i class="fas fa-plus"></i></button></div><div id="categoriasExistentes" class="tags-container"></div></div>
+                <div class="form-group"><label>Color</label><div style="display:flex; gap:8px; align-items:center;"><input type="color" id="productoColor" value="#000000" style="width:40px; height:36px; border:1px solid var(--border); border-radius:6px; cursor:pointer;"><input type="text" id="productoColorNombre" placeholder="Nombre del color (ej: Rojo)" style="flex:1;"></div></div>
+                <div class="form-group"><label>Imágenes del producto</label>
+                    <div class="multi-images-container" id="multiImagesContainer">
+                        <div class="image-upload" id="imageUploadArea"><img id="productoImagenPreview" src="" alt="Preview" style="display:none;"><div class="upload-placeholder" id="uploadPlaceholder"><i class="fas fa-cloud-arrow-up"></i><p>Click o arrastra una imagen</p></div><input type="file" id="productoImagen" accept="image/*" onchange="previewImagen(event)" style="display:none;"></div>
+                    </div>
+                    <div class="multi-images-thumbs" id="multiImagesThumbs"></div>
+                    <div style="display:flex; gap:8px; margin-top:8px;"><button type="button" class="btn btn-secondary btn-sm" onclick="abrirCamaraProducto()"><i class="fas fa-camera"></i> Cámara</button><button type="button" class="btn btn-secondary btn-sm" onclick="abrirGaleriaProducto()"><i class="fas fa-image"></i> Galería</button></div>
+                </div>
+                <div class="form-group"><label>Descripción</label><textarea id="productoDescripcion" rows="3" placeholder="Descripción opcional del producto..."></textarea></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalProducto')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Combo -->
+    <div class="modal-overlay" id="modalCombo" style="display:none;" onclick="if(event.target===this)cerrarModal('modalCombo')">
+        <div class="modal">
+            <div class="modal-header"><h3 id="modalComboTitle"><i class="fas fa-plus"></i> Crear Combo</h3><button class="modal-close" onclick="cerrarModal('modalCombo')"><i class="fas fa-times"></i></button></div>
+            <form id="formCombo" onsubmit="guardarCombo(event)">
+                <input type="hidden" id="comboId">
+                <div class="form-group"><label>Nombre del combo *</label><input type="text" id="comboNombre" required placeholder="Ej: Pack Verano"></div>
+                <div class="form-group"><label>Descripción</label><textarea id="comboDescripcion" rows="2" placeholder="Descripción del combo..."></textarea></div>
+                <div class="form-group"><label>Productos incluidos *</label><div id="comboProductosList"></div><button type="button" class="btn btn-secondary btn-sm" onclick="agregarProductoAlCombo()"><i class="fas fa-plus"></i> Agregar producto</button></div>
+                <div class="form-row"><div class="form-group"><label>Precio normal total</label><input type="text" id="comboPrecioNormal" readonly></div><div class="form-group"><label>Precio del combo *</label><input type="number" id="comboPrecio" required min="0" step="0.01" placeholder="0.00"></div></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalCombo')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Venta Rápida -->
+    <div class="modal-overlay" id="modalVentaRapida" style="display:none;" onclick="if(event.target===this)cerrarModal('modalVentaRapida')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-shopping-cart"></i> Vender Producto</h3><button class="modal-close" onclick="cerrarModal('modalVentaRapida')"><i class="fas fa-times"></i></button></div>
+            <div class="modal-body">
+                <h4 id="ventaRapidaNombre"></h4><p id="ventaRapidaStock"></p>
+                <div class="form-group"><label>Cantidad a vender *</label><input type="number" id="ventaRapidaCantidad" min="1" value="1"></div>
+                <p class="total-venta">Total: <span id="ventaRapidaTotal">$0.00</span></p>
+            </div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-secondary" onclick="cerrarModal('modalVentaRapida')">Cancelar</button>
+                <button class="btn btn-success" onclick="confirmarVentaRapida()"><i class="fas fa-check"></i> Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Ticket -->
+    <div class="modal-overlay" id="modalTicket" style="display:none;" onclick="if(event.target===this)cerrarModal('modalTicket')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-receipt"></i> Ticket de Venta</h3><button class="modal-close" onclick="cerrarModal('modalTicket')"><i class="fas fa-times"></i></button></div>
+            <div class="ticket-content" id="ticketContent"></div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-secondary" onclick="cerrarModal('modalTicket')">Cerrar</button>
+                <button class="btn btn-primary" onclick="imprimirTicket()"><i class="fas fa-print"></i> Imprimir</button>
+                <button class="btn btn-whatsapp" onclick="enviarWhatsApp()"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Historial de Precios -->
+    <div class="modal-overlay" id="modalHistorialPrecios" style="display:none;" onclick="if(event.target===this)cerrarModal('modalHistorialPrecios')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-chart-line"></i> Historial de Precios</h3><button class="modal-close" onclick="cerrarModal('modalHistorialPrecios')"><i class="fas fa-times"></i></button></div>
+            <div id="historialPreciosContent"></div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-secondary" onclick="cerrarModal('modalHistorialPrecios')">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Factura -->
+    <div class="modal-overlay" id="modalFactura" style="display:none;" onclick="if(event.target===this)cerrarModal('modalFactura')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-file-invoice"></i> Detalle de Factura</h3><button class="modal-close" onclick="cerrarModal('modalFactura')"><i class="fas fa-times"></i></button></div>
+            <div id="facturaDetalleContent"></div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-secondary" onclick="cerrarModal('modalFactura')">Cerrar</button>
+                <button class="btn btn-primary" onclick="imprimirFactura()"><i class="fas fa-print"></i> Imprimir</button>
+                <button class="btn btn-whatsapp" onclick="enviarFacturaWhatsApp()"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Usuario -->
+    <div class="modal-overlay" id="modalUsuario" style="display:none;" onclick="if(event.target===this)cerrarModal('modalUsuario')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-user-plus"></i> Agregar Usuario</h3><button class="modal-close" onclick="cerrarModal('modalUsuario')"><i class="fas fa-times"></i></button></div>
+            <form id="formUsuario" onsubmit="guardarUsuario(event)">
+                <div class="form-group"><label>Nombre *</label><input type="text" id="usuarioNombre" required placeholder="Nombre completo"></div>
+                <div class="form-group"><label>Usuario *</label><input type="text" id="usuarioLogin" required placeholder="Nombre de usuario"></div>
+                <div class="form-group"><label>Contraseña *</label><input type="password" id="usuarioPass" required placeholder="Contraseña"></div>
+                <div class="form-group"><label>Rol *</label><select id="usuarioRol" required><option value="admin">Administrador</option><option value="vendedor">Vendedor</option><option value="consultor">Consultor (solo lectura)</option></select></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalUsuario')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Cliente -->
+    <div class="modal-overlay" id="modalCliente" style="display:none;" onclick="if(event.target===this)cerrarModal('modalCliente')">
+        <div class="modal">
+            <div class="modal-header"><h3 id="modalClienteTitle"><i class="fas fa-address-book"></i> Agregar Cliente</h3><button class="modal-close" onclick="cerrarModal('modalCliente')"><i class="fas fa-times"></i></button></div>
+            <form id="formCliente" onsubmit="guardarCliente(event)">
+                <input type="hidden" id="clienteId">
+                <div class="form-group"><label>Nombre *</label><input type="text" id="clienteNombre" required placeholder="Nombre completo"></div>
+                <div class="form-row"><div class="form-group"><label>Teléfono</label><input type="text" id="clienteTelefono" placeholder="Teléfono"></div><div class="form-group"><label>Email</label><input type="email" id="clienteEmail" placeholder="Email"></div></div>
+                <div class="form-group"><label>Dirección</label><input type="text" id="clienteDireccion" placeholder="Dirección"></div>
+                <div class="form-group"><label>Notas</label><textarea id="clienteNotas" rows="2" placeholder="Notas sobre el cliente..."></textarea></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalCliente')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Detalle Cliente -->
+    <div class="modal-overlay" id="modalDetalleCliente" style="display:none;" onclick="if(event.target===this)cerrarModal('modalDetalleCliente')">
+        <div class="modal">
+            <div class="modal-header"><h3 id="detalleClienteTitle"><i class="fas fa-user"></i> Detalle del Cliente</h3><button class="modal-close" onclick="cerrarModal('modalDetalleCliente')"><i class="fas fa-times"></i></button></div>
+            <div class="modal-body" id="detalleClienteContent"></div>
+            <div class="form-actions modal-form-actions">
+                <button class="btn btn-secondary" onclick="cerrarModal('modalDetalleCliente')">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Gasto -->
+    <div class="modal-overlay" id="modalGasto" style="display:none;" onclick="if(event.target===this)cerrarModal('modalGasto')">
+        <div class="modal">
+            <div class="modal-header"><h3><i class="fas fa-money-bill-trend-up"></i> Registrar Gasto</h3><button class="modal-close" onclick="cerrarModal('modalGasto')"><i class="fas fa-times"></i></button></div>
+            <form id="formGasto" onsubmit="guardarGasto(event)">
+                <input type="hidden" id="gastoId">
+                <div class="form-row"><div class="form-group"><label>Concepto *</label><input type="text" id="gastoConcepto" required placeholder="Ej: Pago de luz"></div><div class="form-group"><label>Monto *</label><input type="number" id="gastoMonto" required min="0" step="0.01" placeholder="0.00"></div></div>
+                <div class="form-row"><div class="form-group"><label>Categoría *</label><select id="gastoCategoria" required><option value="Alquiler">Alquiler</option><option value="Servicios">Servicios</option><option value="Sueldos">Sueldos</option><option value="Transporte">Transporte</option><option value="Mantenimiento">Mantenimiento</option><option value="Otro">Otro</option></select></div><div class="form-group"><label>Fecha</label><input type="date" id="gastoFecha"></div></div>
+                <div class="form-group"><label>Notas</label><textarea id="gastoNotas" rows="2" placeholder="Detalles adicionales..."></textarea></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalGasto')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Abrir Caja -->
+    <div class="modal-overlay" id="modalAbrirCaja" style="display:none;" onclick="if(event.target===this)cerrarModal('modalAbrirCaja')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-lock-open"></i> Abrir Caja</h3><button class="modal-close" onclick="cerrarModal('modalAbrirCaja')"><i class="fas fa-times"></i></button></div>
+            <form id="formAbrirCaja" onsubmit="confirmarAbrirCaja(event)">
+                <div class="form-group"><label>Fondo inicial ($) *</label><input type="number" id="cajaFondoInicial" required min="0" step="0.01" placeholder="0.00"></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalAbrirCaja')">Cancelar</button><button type="submit" class="btn btn-success"><i class="fas fa-lock-open"></i> Abrir</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Ajuste de Stock -->
+    <div class="modal-overlay" id="modalAjusteStock" style="display:none;" onclick="if(event.target===this)cerrarModal('modalAjusteStock')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-sliders"></i> Ajustar Stock</h3><button class="modal-close" onclick="cerrarModal('modalAjusteStock')"><i class="fas fa-times"></i></button></div>
+            <form id="formAjusteStock" onsubmit="guardarAjusteStock(event)">
+                <input type="hidden" id="ajusteProductoId">
+                <p style="margin-bottom:12px; font-weight:600;"><i class="fas fa-box"></i> <span id="ajusteProductoNombre"></span></p>
+                <p style="margin-bottom:16px; font-size:0.85rem;">Stock actual: <strong id="ajusteStockActual"></strong></p>
+                <div class="form-group"><label>Nueva cantidad *</label><input type="number" id="ajusteCantidad" required min="0" placeholder="0"></div>
+                <div class="form-group"><label>Motivo del ajuste *</label><textarea id="ajusteMotivo" rows="2" required placeholder="Ej: Conteo físico, producto dañado, merma..."></textarea></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalAjusteStock')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Ajustar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Devolución -->
+    <div class="modal-overlay" id="modalDevolucion" style="display:none;" onclick="if(event.target===this)cerrarModal('modalDevolucion')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-rotate-left"></i> Registrar Devolución</h3><button class="modal-close" onclick="cerrarModal('modalDevolucion')"><i class="fas fa-times"></i></button></div>
+            <form id="formDevolucion" onsubmit="guardarDevolucion(event)">
+                <input type="hidden" id="devolucionVentaId">
+                <div class="form-group"><label>Producto *</label><select id="devolucionProducto" required onchange="actualizarMaxDevolucion()"></select></div>
+                <div class="form-group"><label>Cantidad *</label><input type="number" id="devolucionCantidad" required min="1" value="1"></div>
+                <div class="form-group"><label>Motivo *</label><textarea id="devolucionMotivo" rows="2" required placeholder="¿Por qué el cliente devuelve el producto?"></textarea></div>
+                <input type="hidden" id="devolucionMonto" value="">
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalDevolucion')">Cancelar</button><button type="submit" class="btn btn-danger"><i class="fas fa-rotate-left"></i> Confirmar Devolución</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Código QR -->
+    <div class="modal-overlay" id="modalQR" style="display:none;" onclick="if(event.target===this)cerrarModal('modalQR')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-qrcode"></i> Código QR</h3><button class="modal-close" onclick="cerrarModal('modalQR')"><i class="fas fa-times"></i></button></div>
+            <div class="modal-body" style="text-align:center;">
+                <p id="qrProductName" style="font-weight:700; margin-bottom:16px;"></p>
+                <div id="qrCodeContainer" style="display:inline-block; padding:16px; background:#fff; border-radius:12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1);"></div>
+                <p style="margin-top:12px; font-size:0.8rem; color:var(--text-muted);">Escanea para ver el producto</p>
+            </div>
+            <div class="form-actions"><button class="btn btn-secondary" onclick="cerrarModal('modalQR')">Cerrar</button><button class="btn btn-primary" onclick="descargarQR()"><i class="fas fa-download"></i> Descargar</button></div>
+        </div>
+    </div>
+
+    <!-- Modal Estadísticas del Vendedor -->
+    <div class="modal-overlay" id="modalVendorStats" style="display:none;" onclick="if(event.target===this)cerrarModal('modalVendorStats')">
+        <div class="modal">
+            <div class="modal-header"><h3><i class="fas fa-chart-pie"></i> Mis Estadísticas</h3><button class="modal-close" onclick="cerrarModal('modalVendorStats')"><i class="fas fa-times"></i></button></div>
+            <div class="modal-body" id="vendorStatsContent"></div>
+            <div class="form-actions modal-form-actions"><button class="btn btn-secondary" onclick="cerrarModal('modalVendorStats')">Cerrar</button></div>
+        </div>
+    </div>
+
+    <!-- Presentation Mode Overlay -->
+    <div class="presentation-overlay" id="presentationOverlay" style="display:none;">
+        <div class="presentation-header">
+            <span id="presentationTitle">Modo Presentación</span>
+            <div style="display:flex; gap:8px; align-items:center;">
+                <span class="presentation-counter" id="presentationCounter">1 / 1</span>
+                <button class="presentation-close" onclick="cerrarPresentacion()"><i class="fas fa-times"></i></button>
+            </div>
+        </div>
+        <div class="presentation-content" id="presentationContent"></div>
+        <div class="presentation-controls">
+            <button class="presentation-nav" onclick="presentacionNav(-1)"><i class="fas fa-chevron-left"></i></button>
+            <button class="presentation-nav presentation-nav-play" onclick="presentacionAutoPlay()" id="presentationPlayBtn"><i class="fas fa-play"></i></button>
+            <button class="presentation-nav" onclick="presentacionNav(1)"><i class="fas fa-chevron-right"></i></button>
+        </div>
+    </div>
+
+    <!-- Modal Deuda Manual -->
+    <div class="modal-overlay" id="modalDeudaManual" style="display:none;" onclick="if(event.target===this)cerrarModal('modalDeudaManual')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-hand-holding-dollar"></i> Registrar Deuda</h3><button class="modal-close" onclick="cerrarModal('modalDeudaManual')"><i class="fas fa-times"></i></button></div>
+            <form id="formDeudaManual" onsubmit="guardarDeudaManual(event)">
+                <div class="form-group"><label>Cliente / Acreedor *</label>
+                    <select id="deudaManualClienteSelect" onchange="seleccionarClienteDeuda()">
+                        <option value="">— Seleccionar cliente existente —</option>
+                        <option value="__nuevo__">+ Agregar nuevo nombre...</option>
+                    </select>
+                </div>
+                <div class="form-group" id="deudaManualAcreedorWrap" style="display:none;"><label>Nombre del acreedor *</label><input type="text" id="deudaManualAcreedor" placeholder="Nombre del acreedor"></div>
+                <div class="form-row">
+                    <div class="form-group"><label>Monto ($) *</label><input type="number" id="deudaManualMonto" required min="0" step="0.01" placeholder="0.00"></div>
+                    <div class="form-group"><label>Fecha Límite *</label><input type="date" id="deudaManualFecha" required></div>
+                </div>
+                <div class="form-group"><label>Descripción *</label><textarea id="deudaManualDescripcion" rows="3" required placeholder="Descripción de la deuda..."></textarea></div>
+                <div class="form-group"><label>Notas</label><textarea id="deudaManualNotas" rows="2" placeholder="Notas adicionales (opcional)..."></textarea></div>
+                <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="cerrarModal('modalDeudaManual')">Cancelar</button><button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Pagar Deuda -->
+    <div class="modal-overlay" id="modalPagarDeuda" style="display:none;" onclick="if(event.target===this)cerrarModal('modalPagarDeuda')">
+        <div class="modal modal-sm modal-pagar-deuda">
+            <div class="modal-header"><h3><i class="fas fa-check-circle"></i> Registrar Pago</h3><button class="modal-close" onclick="cerrarModal('modalPagarDeuda')"><i class="fas fa-times"></i></button></div>
+            <form id="formPagarDeuda" onsubmit="confirmarPagoDeuda(event)">
+                <input type="hidden" id="pagarDeudaId">
+                <div class="form-group">
+                    <label>Monto a pagar</label>
+                    <div class="pago-monto-display">
+                        <div class="monto-label">Pendiente</div>
+                        <div class="monto-pendiente" id="pagarDeudaPendiente">$0.00</div>
+                    </div>
+                </div>
+                <div class="form-group"><label>Monto ($) *</label><input type="number" id="pagarDeudaMonto" required min="0.01" step="0.01" placeholder="0.00"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModal('modalPagarDeuda')">Cancelar</button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> Registrar Pago</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Extender Deuda -->
+    <div class="modal-overlay" id="modalExtenderDeuda" style="display:none;" onclick="if(event.target===this)cerrarModal('modalExtenderDeuda')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-calendar-plus"></i> Extender Plazo</h3><button class="modal-close" onclick="cerrarModal('modalExtenderDeuda')"><i class="fas fa-times"></i></button></div>
+            <form id="formExtenderDeuda" onsubmit="confirmarExtenderDeuda(event)">
+                <input type="hidden" id="extenderDeudaId">
+                <div class="form-group"><label>Días adicionales *</label><input type="number" id="extenderDeudaDias" required min="1" max="365" value="7" placeholder="7"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModal('modalExtenderDeuda')">Cancelar</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-calendar-check"></i> Extender</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Cambiar Contraseña -->
+    <div class="modal-overlay" id="modalCambiarPass" style="display:none;" onclick="if(event.target===this)cerrarModal('modalCambiarPass')">
+        <div class="modal modal-sm">
+            <div class="modal-header"><h3><i class="fas fa-key"></i> Cambiar Contraseña</h3><button class="modal-close" onclick="cerrarModal('modalCambiarPass')"><i class="fas fa-times"></i></button></div>
+            <form id="formCambiarPass" onsubmit="confirmarCambioPass(event)">
+                <div class="form-group"><label>Contraseña actual *</label><input type="password" id="passActual" required placeholder="Tu contraseña actual"></div>
+                <div class="form-group"><label>Nueva contraseña *</label><input type="password" id="passNueva" required minlength="4" placeholder="Mínimo 4 caracteres"></div>
+                <div class="form-group"><label>Confirmar contraseña *</label><input type="password" id="passConfirmar" required placeholder="Repite la nueva contraseña"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="cerrarModal('modalCambiarPass')">Cancelar</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Historial Cajas -->
+    <div class="modal-overlay" id="modalHistorialCajas" style="display:none;" onclick="if(event.target===this)cerrarModal('modalHistorialCajas')">
+        <div class="modal">
+            <div class="modal-header"><h3><i class="fas fa-history"></i> Historial de Cajas</h3><button class="modal-close" onclick="cerrarModal('modalHistorialCajas')"><i class="fas fa-times"></i></button></div>
+            <div id="historialCajasContent" style="max-height:60vh; overflow-y:auto;"></div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Help Button + Modal -->
+    <button class="help-fab" id="helpFab" onclick="abrirAyuda()" title="Ayuda"><i class="fas fa-question"></i></button>
+    <div class="modal-overlay" id="modalAyuda" style="display:none;" onclick="if(event.target===this)cerrarModal('modalAyuda')">
+        <div class="modal modal-ayuda">
+            <div class="modal-header">
+                <h3><i class="fas fa-circle-question"></i> Centro de Ayuda</h3>
+                <button class="modal-close" onclick="cerrarModal('modalAyuda')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="help-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="helpSearchInput" placeholder="Escribe tu pregunta..." oninput="buscarAyuda()">
+                </div>
+                <div class="help-response" id="helpResponse" style="display:none;"></div>
+                <div class="help-quick" id="helpQuick">
+                    <p class="help-section-title">Preguntas frecuentes</p>
+                    <div class="help-categories" id="helpCategories"></div>
+                    <div class="help-questions" id="helpQuestions"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/app.js?v=16"></script>
+    <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('service-worker.js').catch(()=>{})}</script>
+</body>
+</html>
